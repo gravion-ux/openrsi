@@ -13,7 +13,6 @@ all 4 locked held-out benchmarks simultaneously:
 from __future__ import annotations
 
 import gc
-import gzip
 import json
 import random
 import re
@@ -27,8 +26,6 @@ peft.import_utils.is_torchao_available = lambda: False
 peft.tuners.lora.torchao.is_torchao_available = lambda: False
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
 from model_rsi.protocol import VerifiableTask
 from model_rsi.reporting import plot_unified_multidomain_chart
 from model_rsi.tasks.agentic_debug import (
@@ -38,9 +35,11 @@ from model_rsi.tasks.agentic_debug import (
 )
 from model_rsi.tasks.code_exec import load_humanevalplus_tasks, load_mbpp_tasks
 from model_rsi.tasks.compactbench_rlvr import verify_compactbench_batch
+from model_rsi.tasks.flywheel_data import load_flywheel_gz
 from model_rsi.tasks.math_rlvr import load_math500_held_out, verify_math_rlvr
 from model_rsi.tasks.regression import get_regression_suite, verify_regression
 from model_rsi.trainers.lineage_merge import merge_task_arithmetic
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 
 def _hardware_bf16() -> bool:
@@ -216,11 +215,7 @@ def run_phase6(
         t.system_prompt = AGENTIC_CODE_SYSTEM_PROMPT
 
     fw_gz = root / "model-rsi" / "data" / "compactbench_flywheel_v1.jsonl.gz"
-    cb_ho = [
-        VerifiableTask.model_validate(json.loads(ln))
-        for ln in gzip.open(fw_gz, "rt", encoding="utf-8")
-        if ln.strip()
-    ]
+    cb_ho = load_flywheel_gz(fw_gz)
     cb_ho = [t for t in cb_ho if t.split == "held_out"]
     rng_cb = random.Random(seed)
     rng_cb.shuffle(cb_ho)

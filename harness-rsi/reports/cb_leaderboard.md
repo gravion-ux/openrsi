@@ -8,9 +8,9 @@ Evaluated with `compactbench==0.3.0` via local `CodexExecProvider` (`codex exec 
 
 | Method | Cases | Full-Credit Probes | Official Score (95% CI) | Drift Resistance | Decay (C0 - C4) | Stale / Trap / Halluc | Mean Tokens / Violations |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `OpenRSICompactor` v1 (`0.2.2`, Delta Ledger) | 48 / 48 | 3,535 / 4,546 | `0.762 [0.740, 0.784]` | **0.815** | **+0.164** (`0.90 → 0.69`) | `3.3% / 0.0% / 0.0%` | `1,874 / 0` |
+| `OpenRSICompactor` v1 (`0.2.2`, Delta Ledger) | 48 / 48 | 3,535 / 4,546 | `0.7622 [0.7400, 0.7839]` | **0.815** | **+0.164** (`0.90 → 0.69`) | `3.3% / 0.0% / 0.0%` | `1,874 / 0` |
 | `OpenRSICompactor` v2 (`0.2.4`, 2-Pass Audit) | 48 / 48 | 3,458 / 4,546 | `0.767 [0.750, 0.785]` | 0.777 | `+0.187` (`0.87 → 0.65`) | `4.3% / 0.0% / 0.0%` | `1,880 / 0` |
-| **`OpenRSICompactor` v2.5 (`0.2.5`, Protected Packer)** | **48 / 48** | **`3,624 / 4,546`** | **`0.806 [0.784, 0.829]`** | **0.803** | **`+0.172` (`0.90 → 0.72`)** | `4.2% / 0.1% / 0.0%` | **`1,981 / 0`** |
+| **`OpenRSICompactor` v2.5 (`0.2.5`, Protected Packer)** | **48 / 48** | **`3,624 / 4,546`** | **`0.8059 [0.7843, 0.8287]`** | **0.803** | **`+0.172` (`0.90 → 0.72`)** | `4.2% / 0.1% / 0.0%` | **`1,981 / 0`** |
 
 ### 48-Case v1 → v2 → v2.5 Per-Family Progression (4,546 Probes)
 
@@ -24,7 +24,7 @@ Evaluated with `compactbench==0.3.0` via local `CodexExecProvider` (`codex exec 
 | `decision_override` | **0.950** | 0.717 | **0.878** | Recovered **+0.161** over v2 |
 | `entity_confusion` | **0.920** | 0.905 | 0.905 | Held strong |
 | `provenance_authority` | **0.980** | 0.831 | **0.941** | Recovered **+0.110** over v2 |
-| **Official Score (95% CI)** | `0.762 [0.740, 0.784]` | `0.767 [0.750, 0.785]` | **`0.806 [0.784, 0.829]`** | **+0.044 (non-overlapping CI!)** |
+| **Official Score (95% CI)** | `0.7622 [0.7400, 0.7839]` | `0.767 [0.750, 0.785]` | **`0.8059 [0.7843, 0.8287]`** | **+0.0437 (v2.5 vs v1)** |
 
 - **Full JSON summaries & diagnostics**: [`cb_practice48_openrsi_v1.summary.json`](./cb_practice48_openrsi_v1.summary.json) | [`cb_practice48_openrsi_v2.summary.json`](./cb_practice48_openrsi_v2.summary.json) | [`cb_practice48_openrsi_v2_5.summary.json`](./cb_practice48_openrsi_v2_5.summary.json) | [`cb_practice48_openrsi_v2_5.diagnostics.json`](./cb_practice48_openrsi_v2_5.diagnostics.json)
 

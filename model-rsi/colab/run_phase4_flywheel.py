@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import gc
-import gzip
 import json
 import random
 import time
@@ -29,10 +28,6 @@ from typing import Any
 
 import torch
 from datasets import Dataset
-from peft import LoraConfig
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
-
 from model_rsi.flywheel_provider import (
     HFCompactBenchProvider,
     plot_flywheel_ablation,
@@ -50,7 +45,11 @@ from model_rsi.tasks.compactbench_rlvr import (
     build_harness_distill_sft_examples,
     verify_compactbench_batch,
 )
+from model_rsi.tasks.flywheel_data import load_flywheel_gz
 from model_rsi.tasks.regression import get_regression_suite
+from peft import LoraConfig
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
 
 MODEL_RSI_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = MODEL_RSI_ROOT.parent
@@ -155,11 +154,7 @@ def load_model(model_path: str, device: str, dtype: torch.dtype) -> tuple[Any, A
 
 
 def load_flywheel_splits(data_gz: Path) -> tuple[list[VerifiableTask], list[VerifiableTask], list[VerifiableTask]]:
-    all_cb: list[VerifiableTask] = []
-    with gzip.open(data_gz, "rt", encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                all_cb.append(VerifiableTask.model_validate_json(line))
+    all_cb = load_flywheel_gz(data_gz)
     cb_train = [t for t in all_cb if t.split == "train"]
     cb_val = [t for t in all_cb if t.split == "val"]
     cb_ho = [t for t in all_cb if t.split == "held_out"]

@@ -15,6 +15,29 @@ OpenRSI explores how AI systems can improve themselves systematically, verifiabl
 
 ---
 
+## Start with the evidence
+
+Changing the compactor with a fixed model raised the recorded score from **0.7622 to 0.8059** on 48 CompactBench practice cases, a gain of **4.37 percentage points**. A separate starter comparison shows a limit. The Gen 4 2B model scored **0.6155** with simple truncation and **0.5278** with the evolved compactor. Test the pairing on the intended workload.
+
+| Question | Source files | Scope |
+|---|---|---|
+| How many more probes earned full credit? | [v1](harness-rsi/reports/cb_practice48_openrsi_v1.summary.json) · [v2.5](harness-rsi/reports/cb_practice48_openrsi_v2_5.summary.json) | 3,535 to 3,624 out of 4,546 probes. The benchmark computes the overall score separately. |
+| Does the smaller model benefit? | [Six recorded combinations](model-rsi/reports/flywheel_ablation_4way.json) | Each uses 102 starter probes. Compare within this suite only. |
+| Which cases were held out? | [Experiment log](model-rsi/reports/phase4_flywheel_report.md) · [Data loader](model-rsi/model_rsi/tasks/flywheel_data.py) | 36 train, 6 validation and 6 held-out cases. Six cases give limited evidence of generalization. |
+
+```bash
+python3 scripts/inspect_results.py
+(cd model-rsi && uv run --frozen model-rsi audit-splits)
+(cd model-rsi && uv run --frozen python -m pytest tests -q)
+(cd harness-rsi && uv run --frozen python -m pytest tests -q)
+```
+
+The first command reads the archived results offline using only the Python standard library. The other commands use uv and Python 3.12, with network access for the initial dependency install. They audit case isolation and exercise the verifiers and middleware. GPU training is a separate [Colab workflow](model-rsi/colab/).
+
+The frozen export contains 732 rows and 714 original task IDs. Each of 18 IDs covers two different prompts. The loader gives those variants stable prompt-digest suffixes while preserving order, content and split membership. The training export counts 4,659 probe occurrences separately from the 4,546 practice probes.
+
+---
+
 ## Architecture Overview
 
 Both tracks share the same core scientific loop: **Propose → Execute in Sandbox → Verify & Score → Gate & Archive**. Together, they form a dual-loop flywheel:
@@ -86,9 +109,9 @@ Using **zero extra API cost** (powered locally by `codex exec` via ChatGPT OAuth
    - Baseline v0 (sliding window) → **`0.000`** on train & unseen held-out
    - RSI Gen 3 (auto-evolved deterministic extractor) → **`1.000` (8/8)** on train & **`1.000` (8/8)** on unseen held-out (`83.4%` compression)
 2. **CompactBench Official Full `practice` Suite (Elite Difficulty — 48/48 cases, ~32k tokens, 8 adversarial families mixed, 4 drift cycles, 4,546 probes)**:
-   - `OpenRSICompactor` v1 (`0.2.2`, Delta Ledger): `0.762 [95% CI: 0.740, 0.784]` (`3,535/4,546` full-credit)
+   - `OpenRSICompactor` v1 (`0.2.2`, Delta Ledger): `0.7622 [95% CI: 0.7400, 0.7839]` (`3,535/4,546` full-credit)
    - `OpenRSICompactor` v2 (`0.2.4`, 2-Pass Audit): `0.767 [95% CI: 0.750, 0.785]` (`3,458/4,546` full-credit)
-   - **`OpenRSICompactor` v2.5 (`0.2.5`, Protected Packer)**: **`0.806 [95% CI: 0.784, 0.829]`** (`3,624/4,546` full-credit, **+4.4 pts over v1 with non-overlapping 95% CI**, Cycle 0→4: `0.90 → 0.72`, drift resistance `0.803`, `0.0%` hallucination, `0` budget violations).
+   - **`OpenRSICompactor` v2.5 (`0.2.5`, Protected Packer)**: **`0.8059 [95% CI: 0.7843, 0.8287]`** (`3,624/4,546` full-credit, **+4.37 points over v1**, Cycle 0→4: `0.90 → 0.72`, drift resistance `0.803`, `0.0%` hallucination, `0` budget violations).
 3. **Extreme `1,024`-Token Stress Test (~50× Compression, `practice / stress_1024`, 387 probes, 4 drift cycles)**:
    - `built-in:codex-cli` (Codex CLI default): `0.406 [95% CI: 0.357, 0.465]` (`149/387` full-credit, collapses at Cycle 1: `0.78 → 0.36 → 0.33`, stale `11.4%`)
    - **`OpenRSICompactor` v2.5 (`0.2.5`)**: **`0.577 [95% CI: 0.484, 0.646]`** (**+17.1 pts / +42% relative with non-overlapping 95% CIs**, `221/387` full-credit, drift resistance `0.640` vs `0.375`, stale `3.8%`, `0` budget violations) — see full tables & charts in [`harness-rsi/reports/cb_leaderboard.md`](./harness-rsi/reports/cb_leaderboard.md).
@@ -124,12 +147,14 @@ openrsi/
   - Dual-track `harness-rsi` and `model-rsi` architecture, interfaces, and safety boundaries.
 - [x] **Phase 1 — Harness-RSI MVP**
   - Harbor sandbox task (`fix-mini-kvstore`), long-horizon `context-compaction` arena, `CompactBench` integration via local `codex exec`, automatic keep/rollback gating, and evolution curve plotting.
-- [ ] **Phase 2 — Multi-Branch Archives & Live Agent Middleware**
-  - MAP-Elites population archive, multi-objective Pareto tracking, and live `codex app-server` compaction middleware.
-- [ ] **Phase 3 — Model-RSI Pipeline**
-  - Automated rollout harvesting, verifier filtering, and pluggable SFT / GRPO / RLVR training recipes on open-weight models.
-- [ ] **Phase 4 — Dual-Loop Co-Evolution**
-  - Close the flywheel: distill Harness-RSI breakthroughs into Model-RSI checkpoints, and feed promoted checkpoints back into Harness-RSI.
+- [ ] **Phase 2 — Search and live integration**
+  [Session middleware](harness-rsi/harness/middleware.py) has tests. MAP-Elites, Pareto tracking and end-to-end live integration remain open.
+- [x] **Phase 3 — Model training experiments**
+  The [trainers](model-rsi/model_rsi/trainers/) and [experiment record](model-rsi/reports/experiment_summary.md) cover verified examples, training and promotion decisions.
+- [x] **Phase 4 / 4.2 — Two-way experiments**
+  [Distillation and feedback evaluation](model-rsi/reports/phase4_flywheel_report.md) have recorded results. Check probe counts when comparing generations.
+- [ ] **Phase 5 / 6 — Broader validation**
+  [Multi-turn repair](model-rsi/colab/run_phase5_agentic_debug.py) and [task merging](model-rsi/colab/run_phase6_unified_rsi.py) have runners. Larger independent evaluations remain open.
 
 ---
 

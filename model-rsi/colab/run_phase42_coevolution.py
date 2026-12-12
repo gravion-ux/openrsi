@@ -17,9 +17,7 @@ Then evaluates on:
 from __future__ import annotations
 
 import gc
-import gzip
 import json
-import os
 import random
 import time
 from pathlib import Path
@@ -34,22 +32,11 @@ peft.tuners.lora.torchao.is_torchao_available = lambda: False
 
 import torch
 from datasets import Dataset
-from peft import LoraConfig
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from trl import SFTConfig, SFTTrainer
-
 from model_rsi.flywheel_provider import (
     HFCompactBenchProvider,
-    plot_flywheel_ablation,
     run_official_compactbench_eval,
 )
-from model_rsi.gating import GatePolicy, evaluate_promotion_gate
-from model_rsi.protocol import GenerationMetrics, VerifiableTask
-from model_rsi.reporting import (
-    load_evolution_history,
-    plot_evolution_curve,
-    save_evolution_history,
-)
+from model_rsi.protocol import VerifiableTask
 from model_rsi.tasks.compactbench_patch import (
     build_buried_constraint_precision_examples,
     load_patch_distill_gz,
@@ -58,7 +45,11 @@ from model_rsi.tasks.compactbench_rlvr import (
     build_harness_distill_sft_examples,
     verify_compactbench_batch,
 )
+from model_rsi.tasks.flywheel_data import load_flywheel_gz
 from model_rsi.tasks.regression import get_regression_suite, verify_regression
+from peft import LoraConfig
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from trl import SFTConfig, SFTTrainer
 
 
 def _hardware_bf16() -> bool:
@@ -217,11 +208,7 @@ def run_phase42(
 
     # Load frozen Phase 4 flywheel tasks
     fw_gz = root / "model-rsi" / "data" / "compactbench_flywheel_v1.jsonl.gz"
-    all_tasks = [
-        VerifiableTask.model_validate(json.loads(ln))
-        for ln in gzip.open(fw_gz, "rt", encoding="utf-8")
-        if ln.strip()
-    ]
+    all_tasks = load_flywheel_gz(fw_gz)
     train_tasks = [t for t in all_tasks if t.split == "train"]
     val_tasks = [t for t in all_tasks if t.split == "val"]
     ho_tasks = [t for t in all_tasks if t.split == "held_out"]

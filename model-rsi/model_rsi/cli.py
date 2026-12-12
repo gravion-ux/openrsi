@@ -145,39 +145,26 @@ def audit_splits(
     ),
 ) -> None:
     """Verify zero case_id leakage across train / val / held_out / official starter."""
-    import gzip
-    import json
-
     from compactbench.scenarios.generate import expand_suite, get_suite
-    from model_rsi.protocol import VerifiableTask
-    from model_rsi.tasks.compactbench_patch import load_patch_distill_gz
 
-    tasks = [
-        VerifiableTask.model_validate(json.loads(line))
-        for line in gzip.open(flywheel_gz, "rt", encoding="utf-8")
-        if line.strip()
-    ]
-    by_split: dict[str, set[str]] = {}
-    for t in tasks:
-        by_split.setdefault(t.split, set()).add(str(t.metadata.get("case_id", "")))
+    from model_rsi.tasks.compactbench_patch import load_patch_distill_gz
+    from model_rsi.tasks.flywheel_data import audit_splits as validate_splits
+    from model_rsi.tasks.flywheel_data import load_flywheel_gz
 
     starter_ids = {
         c.case_id
         for c in expand_suite(get_suite("starter"), seed_group="default", cases_per_family=1)
     }
-    patch_ids = {str(e.get("case_id", "")) for e in load_patch_distill_gz(patch_gz)}
-
-    assert by_split["train"].isdisjoint(by_split["val"]), "train/val overlap!"
-    assert by_split["train"].isdisjoint(by_split["held_out"]), "train/held_out overlap!"
-    assert by_split["val"].isdisjoint(by_split["held_out"]), "val/held_out overlap!"
-    assert patch_ids.issubset(by_split["train"]), "patch dataset leaked outside train!"
-    assert patch_ids.isdisjoint(starter_ids), "patch dataset overlaps starter!"
-
+    try:
+        tasks = load_flywheel_gz(flywheel_gz)
+        counts = validate_splits(tasks, load_patch_distill_gz(patch_gz), starter_ids)
+    except (ValueError, OSError) as exc:
+        console.print(f"SPLIT AUDIT FAILED: {exc}", markup=False)
+        raise typer.Exit(code=1) from exc
     console.print(
-        f"[bold green]SPLIT AUDIT PASSED (0 leaks):[/bold green] "
-        f"train={len(by_split['train'])}, val={len(by_split['val'])}, "
-        f"held_out={len(by_split['held_out'])}, patch_train={len(patch_ids)}, "
-        f"starter={len(starter_ids)}"
+        "[bold green]SPLIT AUDIT PASSED:[/bold green] "
+        + ", ".join(f"{k}={v}" for k, v in counts.items())
+        + f", unique_tasks={len(tasks)}"
     )
 
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import ClassVar
 
+import pytest
 from compactbench.providers import CompletionRequest, CompletionResponse, Provider
-
 from evolver.trace_analyzer import analyze_run
 from harness.middleware import SessionCompactionMiddleware
 
@@ -60,7 +60,7 @@ def test_middleware_no_trigger_below_threshold() -> None:
 def test_trace_analyzer_on_v1_if_present() -> None:
     res = Path(__file__).resolve().parent.parent / "reports" / "cb_practice48_openrsi_v1.jsonl"
     if not res.exists():
-        return
+        pytest.skip("Optional raw CompactBench runs are not checked in")
     rep = analyze_run(res)
     assert rep.num_cases == 48
     assert rep.total_probes == 4546

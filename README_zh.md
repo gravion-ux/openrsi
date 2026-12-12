@@ -15,6 +15,29 @@ OpenRSI 致力于探索如何让 AI 系统以**可验证、可回滚、安全可
 
 ---
 
+## 先看结果，再复现
+
+在 48 个 CompactBench practice 案例上，固定模型、只改压缩器，记录得分从 **0.7622 升至 0.8059**，提升 **4.37 个百分点**。在另一组 starter 测试中，Gen 4 的 2B 模型搭配简单截断得分 **0.6155**，搭配进化压缩器得分 **0.5278**。压缩策略对不同模型的效果有差异。
+
+| 想核对的问题 | 原始证据 | 适用范围 |
+|---|---|---|
+| 改进后多答对了多少题？ | [v1](harness-rsi/reports/cb_practice48_openrsi_v1.summary.json) · [v2.5](harness-rsi/reports/cb_practice48_openrsi_v2_5.summary.json) | 4,546 个探针中，满分数从 3,535 增至 3,624。综合得分另按基准规则计算。 |
+| 换成小模型还有效吗？ | [六组组合对照](model-rsi/reports/flywheel_ablation_4way.json) | 每组 102 个 starter 探针，不能与 practice 分数直接比较。 |
+| 训练与评估如何隔离？ | [实验记录](model-rsi/reports/phase4_flywheel_report.md) · [数据读取](model-rsi/model_rsi/tasks/flywheel_data.py) | 按案例分为训练 36、验证 6、留出 6。留出集较小，结果只反映此次实验。 |
+
+```bash
+python3 scripts/inspect_results.py
+(cd model-rsi && uv run --frozen model-rsi audit-splits)
+(cd model-rsi && uv run --frozen python -m pytest tests -q)
+(cd harness-rsi && uv run --frozen python -m pytest tests -q)
+```
+
+第一行用 Python 标准库离线读取已提交的结果。其余命令需要 uv 和 Python 3.12，首次安装依赖需要联网。它们检查样本隔离、验证器与中间件，无需模型密钥或 GPU。重新训练需另行运行 [Colab 实验](model-rsi/colab/)。
+
+历史数据保留了 732 行、714 个原始任务 ID。18 个 ID 各对应两份不同的上下文。读取时仅为这些冲突添加稳定的提示词摘要后缀，保留顺序、原始提示与划分。训练数据中的 4,659 次探针出现与 practice 的 4,546 个探针分开统计。
+
+---
+
 ## 架构总览
 
 两条主线共享同一个科学迭代内核：**提出改进 → 沙盒执行 → 验证打分 → 门控保留/回滚**，并在更高层次上构成双循环飞轮：
@@ -86,9 +109,9 @@ flowchart TB
    - Baseline v0（滑动窗口）→ `train` 与未见 `held_out` 均为 **`0.000`**
    - RSI Gen 3（自动进化出的纯确定性证据抽取器）→ `train` 与未见 `held_out` 均达 **`1.000`（8/8 全通过，83.4% 压缩率）**
 2. **CompactBench 官方全量 `practice`（Elite 难度 — 48/48 题、~32k tokens、8 大对抗家族混合、4 轮连续漂移、4,546 道探针）**：
-   - `OpenRSICompactor` v1（`0.2.2`，增量证据账本）：`0.762 [95% CI: 0.740, 0.784]`（`3,535/4,546` 满分）
+   - `OpenRSICompactor` v1（`0.2.2`，增量证据账本）：`0.7622 [95% CI: 0.7400, 0.7839]`（`3,535/4,546` 满分）
    - `OpenRSICompactor` v2（`0.2.4`，二段自检账本）：`0.767 [95% CI: 0.750, 0.785]`（`3,458/4,546` 满分）
-   - **`OpenRSICompactor` v2.5（`0.2.5`，高密度保护打包）**：**`0.806 [95% CI: 0.784, 0.829]`**（`3,624/4,546` 满分，**较 v1 提升 +4.4% 且 95% 置信区间不重叠**，第 0→4 轮 `0.90 → 0.72`，抗漂移 `0.803`，`0.0%` 幻觉、`0` 预算违规）。
+   - **`OpenRSICompactor` v2.5（`0.2.5`，高密度保护打包）**：**`0.8059 [95% CI: 0.7843, 0.8287]`**（`3,624/4,546` 满分，**较 v1 提升 4.37 个百分点**，第 0→4 轮 `0.90 → 0.72`，抗漂移 `0.803`，`0.0%` 幻觉、`0` 预算违规）。
 3. **极限 `1,024`-Token 压测（~50× 压缩比，`practice / stress_1024`，387 道探针，4 轮漂移）**：
    - `built-in:codex-cli`（Codex CLI 默认压缩）：`0.406 [95% CI: 0.357, 0.465]`（`149/387` 满分，第 1 轮即断崖塌陷 `0.78 → 0.36 → 0.33`，旧答案率 `11.4%`）
    - **`OpenRSICompactor` v2.5（`0.2.5`）**：**`0.577 [95% CI: 0.484, 0.646]`**（**领先 +17.1 个百分点 / +42% 相对提升且 95% CI 不重叠**，`221/387` 满分，抗漂移 `0.640` vs `0.375`，旧答案率降为 `3.8%`，`0` 预算违规）—— 完整数据与图表见 [`harness-rsi/reports/cb_leaderboard.md`](./harness-rsi/reports/cb_leaderboard.md)。
@@ -124,12 +147,14 @@ openrsi/
   - 明确 `harness-rsi` 与 `model-rsi` 的双轨架构、核心接口与安全边界。
 - [x] **Phase 1 — Harness-RSI 最小闭环（MVP）**
   - 完成 Harbor 沙盒任务（`fix-mini-kvstore`）、长任务上下文压缩基准、CompactBench 接入（本机 `codex exec`）、自动保留/回滚门控与进化曲线绘制。
-- [ ] **Phase 2 — 多分支进化档案库与实时 Agent 中间件**
-  - 引入 MAP-Elites 种群档案库、Pareto 多目标跟踪，并将进化后的压缩器接入 `codex app-server` 实时会话。
-- [ ] **Phase 3 — Model-RSI 训练管线**
-  - 搭建自动化轨迹采样、验证器过滤，以及面向开源权重的可插拔 SFT / GRPO / RLVR 训练配方。
-- [ ] **Phase 4 — 双循环协同进化**
-  - 打通飞轮：将 Harness-RSI 产出的突破性轨迹蒸馏进 Model-RSI，再把晋升后的新权重接回 Harness-RSI。
+- [ ] **Phase 2 — 多分支搜索与实时接入**
+  [会话压缩中间件](harness-rsi/harness/middleware.py) 已有测试。MAP-Elites、多目标档案与实时接入仍待验收。
+- [x] **Phase 3 — 模型训练实验**
+  [训练实现](model-rsi/model_rsi/trainers/)和[实验记录](model-rsi/reports/experiment_summary.md)已提交，支持复查训练、筛选与晋升过程。
+- [x] **Phase 4 / 4.2 — 双向实验**
+  已记录[轨迹蒸馏与反向评测](model-rsi/reports/phase4_flywheel_report.md)。不同代次的探针数量有差异，详情见报告。
+- [ ] **Phase 5 / 6 — 扩大验证范围**
+  已提供[多轮修复](model-rsi/colab/run_phase5_agentic_debug.py)与[多任务合并](model-rsi/colab/run_phase6_unified_rsi.py)脚本，仍需在更多独立案例上复核。
 
 ---
 

@@ -25,6 +25,7 @@ from compactbench.runner.reader import (
 from compactbench.scoring import NOT_STATED_TOKEN, option_letter, score_probe
 
 from model_rsi.protocol import SplitName, VerifiableTask, VerificationResult
+from model_rsi.tasks.flywheel_data import distinct_task_ids
 
 
 def _probe_from_dict(raw: dict[str, Any]) -> Probe:
@@ -268,7 +269,7 @@ def load_compactbench_flywheel_tasks(
                     )
                 )
 
-    return tasks
+    return distinct_task_ids(tasks)
 
 
 def build_harness_distill_sft_examples(

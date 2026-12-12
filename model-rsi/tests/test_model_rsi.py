@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from model_rsi.curriculum import FrontierCurriculum
 from model_rsi.data_builder import (
     build_dpo_pairs,
@@ -284,7 +285,7 @@ def test_phase4_compactbench_flywheel_loader_and_verifier(tmp_path: Path) -> Non
 
     traces_file = Path(__file__).resolve().parents[2] / "harness-rsi" / "reports" / "cb_practice48_openrsi_v1.traces.jsonl"
     if not traces_file.exists():
-        return
+        pytest.skip("Optional raw teacher traces are absent from the frozen export")
 
     tasks = load_compactbench_flywheel_tasks(
         traces_file, train_cases=36, val_cases=6, held_out_cases=6, seed=42
