@@ -17,7 +17,7 @@ OpenRSI 致力于探索如何让 AI 系统以**可验证、可回滚、安全可
 
 ## 先看结果，再复现
 
-在 48 个 CompactBench practice 案例上，固定模型、只改压缩器，记录得分从 **0.7622 升至 0.8059**，提升 **4.37 个百分点**。在另一组 starter 测试中，Gen 4 的 2B 模型搭配简单截断得分 **0.6155**，搭配进化压缩器得分 **0.5278**。压缩策略对不同模型的效果有差异。
+在同一组 48 个 CompactBench practice 案例上，v1 与 v2.5 的记录得分分别为 **0.7622 和 0.8059**，相差 **4.37 个百分点**。摘要未记录供应商的具体模型版本。在另一组 starter 测试中，Gen 4 的 2B 模型搭配简单截断得分 **0.6155**，搭配进化压缩器得分 **0.5278**。压缩策略对不同模型的效果有差异。
 
 | 想核对的问题 | 原始证据 | 适用范围 |
 |---|---|---|
@@ -27,14 +27,14 @@ OpenRSI 致力于探索如何让 AI 系统以**可验证、可回滚、安全可
 
 ```bash
 python3 scripts/inspect_results.py
-(cd model-rsi && uv run --frozen model-rsi audit-splits)
-(cd model-rsi && uv run --frozen python -m pytest tests -q)
-(cd harness-rsi && uv run --frozen python -m pytest tests -q)
+(cd model-rsi && uv run --frozen --python 3.12 model-rsi audit-splits)
+(cd model-rsi && uv run --frozen --python 3.12 python -m pytest tests -q)
+(cd harness-rsi && uv run --frozen --python 3.12 python -m pytest tests -q)
 ```
 
 第一行用 Python 标准库离线读取已提交的结果。其余命令需要 uv 和 Python 3.12，首次安装依赖需要联网。它们检查样本隔离、验证器与中间件，无需模型密钥或 GPU。重新训练需另行运行 [Colab 实验](model-rsi/colab/)。
 
-历史数据保留了 732 行、714 个原始任务 ID。18 个 ID 各对应两份不同的上下文。读取时仅为这些冲突添加稳定的提示词摘要后缀，保留顺序、原始提示与划分。训练数据中的 4,659 次探针出现与 practice 的 4,546 个探针分开统计。
+历史数据保留了 732 行、714 个原始任务 ID。18 个 ID 各对应两份不同的上下文。读取时仅为这些冲突添加稳定的提示词摘要后缀，保留顺序、原始提示与划分。冻结导出中的 4,659 次探针记录与 practice 的 4,546 个探针分开统计。
 
 ---
 

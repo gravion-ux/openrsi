@@ -17,7 +17,7 @@ OpenRSI explores how AI systems can improve themselves systematically, verifiabl
 
 ## Start with the evidence
 
-Changing the compactor with a fixed model raised the recorded score from **0.7622 to 0.8059** on 48 CompactBench practice cases, a gain of **4.37 percentage points**. A separate starter comparison shows a limit. The Gen 4 2B model scored **0.6155** with simple truncation and **0.5278** with the evolved compactor. Test the pairing on the intended workload.
+On the 48 CompactBench practice cases (default seed group), the archived scores for v1 and v2.5 are **0.7622 and 0.8059**, a difference of **4.37 percentage points**. The summaries do not identify the exact provider model build. A separate starter comparison shows a limit. The Gen 4 2B model scored **0.6155** with simple truncation and **0.5278** with the evolved compactor. Test the pairing on the intended workload.
 
 | Question | Source files | Scope |
 |---|---|---|
@@ -27,14 +27,14 @@ Changing the compactor with a fixed model raised the recorded score from **0.762
 
 ```bash
 python3 scripts/inspect_results.py
-(cd model-rsi && uv run --frozen model-rsi audit-splits)
-(cd model-rsi && uv run --frozen python -m pytest tests -q)
-(cd harness-rsi && uv run --frozen python -m pytest tests -q)
+(cd model-rsi && uv run --frozen --python 3.12 model-rsi audit-splits)
+(cd model-rsi && uv run --frozen --python 3.12 python -m pytest tests -q)
+(cd harness-rsi && uv run --frozen --python 3.12 python -m pytest tests -q)
 ```
 
 The first command reads the archived results offline using only the Python standard library. The other commands use uv and Python 3.12, with network access for the initial dependency install. They audit case isolation and exercise the verifiers and middleware. GPU training is a separate [Colab workflow](model-rsi/colab/).
 
-The frozen export contains 732 rows and 714 original task IDs. Each of 18 IDs covers two different prompts. The loader gives those variants stable prompt-digest suffixes while preserving order, content and split membership. The training export counts 4,659 probe occurrences separately from the 4,546 practice probes.
+The frozen export contains 732 rows and 714 original task IDs. Each of 18 IDs covers two different prompts. The loader gives those variants stable prompt-digest suffixes while preserving order, content and split membership. The complete frozen export counts 4,659 probe occurrences separately from the 4,546 practice probes.
 
 ---
 
