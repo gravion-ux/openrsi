@@ -26,13 +26,14 @@ On the 48 CompactBench practice cases (default seed group), the archived scores 
 | Which cases were held out? | [Experiment log](model-rsi/reports/phase4_flywheel_report.md) · [Data loader](model-rsi/model_rsi/tasks/flywheel_data.py) | 36 train, 6 validation and 6 held-out cases. Six cases give limited evidence of generalization. |
 
 ```bash
-python3 scripts/inspect_results.py
+python3 scripts/inspect_results.py --check
 (cd model-rsi && uv run --frozen --python 3.12 model-rsi audit-splits)
-(cd model-rsi && uv run --frozen --python 3.12 python -m pytest tests -q)
-(cd harness-rsi && uv run --frozen --python 3.12 python -m pytest tests -q)
+(cd model-rsi && uv run --frozen --python 3.12 model-rsi audit-holdout)
+(cd model-rsi && uv run --frozen --python 3.12 python -m pytest tests -q -rs)
+(cd harness-rsi && uv run --frozen --python 3.12 python -m pytest tests -q -rs)
 ```
 
-The first command reads the archived results offline using only the Python standard library. The other commands use uv and Python 3.12, with network access for the initial dependency install. They audit case isolation and exercise the verifiers and middleware. GPU training is a separate [Colab workflow](model-rsi/colab/).
+The first command reads and validates the archived results offline using only the Python standard library (zero training or live LLM inference). The remaining commands use `uv` and Python 3.12 (with network access only for initial dependency installation) to audit case isolation, independent held-out splits, predefined control/ablation pairs, verifiers, and middleware; without raw trajectory exports (`*.traces.jsonl` / `cb_practice48_openrsi_v1.jsonl`), one optional trace test in each suite skips (`2 skipped` total). GPU training is a separate [Colab workflow](model-rsi/colab/).
 
 The frozen export contains 732 rows and 714 original task IDs. Each of 18 IDs covers two different prompts. The loader gives those variants stable prompt-digest suffixes while preserving order, content and split membership. The complete frozen export counts 4,659 probe occurrences separately from the 4,546 practice probes.
 
@@ -101,20 +102,45 @@ flowchart TB
 
 ---
 
-## Verified Results (Harness-RSI MVP)
+## Verified Results (Harness-RSI MVP, Archived Runs)
 
-Using **zero extra API cost** (powered locally by `codex exec` via ChatGPT OAuth), OpenRSI automatically evolved context compactors from naive sliding-window baselines:
+Powered locally by `codex exec` via ChatGPT OAuth (`model_reasoning_effort="low"`, zero extra API fee; exact provider model build IDs are not recorded in the archived `.summary.json` files), OpenRSI evolved context compactors from naive baselines:
 
 1. **OpenRSI Context-Compaction Arena (`14k–15k` tokens → `18%` budget, hidden `pytest`)**:
-   - Baseline v0 (sliding window) → **`0.000`** on train & unseen held-out
-   - RSI Gen 3 (auto-evolved deterministic extractor) → **`1.000` (8/8)** on train & **`1.000` (8/8)** on unseen held-out (`83.4%` compression)
-2. **CompactBench Official Full `practice` Suite (Elite Difficulty — 48/48 cases, ~32k tokens, 8 adversarial families mixed, 4 drift cycles, 4,546 probes)**:
-   - `OpenRSICompactor` v1 (`0.2.2`, Delta Ledger): `0.7622 [95% CI: 0.7400, 0.7839]` (`3,535/4,546` full-credit)
-   - `OpenRSICompactor` v2 (`0.2.4`, 2-Pass Audit): `0.767 [95% CI: 0.750, 0.785]` (`3,458/4,546` full-credit)
-   - **`OpenRSICompactor` v2.5 (`0.2.5`, Protected Packer)**: **`0.8059 [95% CI: 0.7843, 0.8287]`** (`3,624/4,546` full-credit, **+4.37 points over v1**, Cycle 0→4: `0.90 → 0.72`, drift resistance `0.803`, `0.0%` hallucination, `0` budget violations).
-3. **Extreme `1,024`-Token Stress Test (~50× Compression, `practice / stress_1024`, 387 probes, 4 drift cycles)**:
-   - `built-in:codex-cli` (Codex CLI default): `0.406 [95% CI: 0.357, 0.465]` (`149/387` full-credit, collapses at Cycle 1: `0.78 → 0.36 → 0.33`, stale `11.4%`)
-   - **`OpenRSICompactor` v2.5 (`0.2.5`)**: **`0.577 [95% CI: 0.484, 0.646]`** (**+17.1 pts / +42% relative with non-overlapping 95% CIs**, `221/387` full-credit, drift resistance `0.640` vs `0.375`, stale `3.8%`, `0` budget violations) — see full tables & charts in [`harness-rsi/reports/cb_leaderboard.md`](./harness-rsi/reports/cb_leaderboard.md).
+   - Baseline v0 (sliding window) → **`0.000`** on `2` train cases & `1` unseen held-out case (`h1_billing_ledger`)
+   - RSI Gen 3 (`harness/compactor.py`) → **`1.000` (`16/16` tests)** on `2` train cases & **`1.000` (`8/8` tests)** on `1` unseen held-out case (`83.3%` train compression)
+2. **CompactBench Official Full `practice` Suite (Archived Summaries — `48/48` cases, `seed_group="default"`, ~32k tokens, 8 adversarial families mixed, 4 drift cycles, `4,546` probes, budget `2,048` tokens)**:
+   - `OpenRSICompactor` v1 (`0.2.2`, Delta Ledger): `0.7622 [95% CI: 0.7400, 0.7839]` (`3,535/4,546` full-credit, `0` budget violations)
+   - `OpenRSICompactor` v2 (`0.2.4`, 2-Pass Audit): `0.7673 [95% CI: 0.7502, 0.7854]` (`3,458/4,546` full-credit — fewer full-credit probes than v1 due to budget eviction, `0` violations)
+   - **`OpenRSICompactor` v2.5 (`0.2.5`, Protected Packer)**: **`0.8059 [95% CI: 0.7843, 0.8287]`** (`3,624/4,546` full-credit, **+4.37 points over v1** in archived summaries, Cycle 0→4: `0.8985 → 0.7169`, drift resistance `0.8032`, `0.0%` hallucination, `0` budget violations).
+3. **Extreme `1,024`-Token Stress Test (~50× Compression, `practice / stress_1024`, `4` cases, 4 drift cycles, `387` probes, budget `1,024` tokens)**:
+   - `built-in:codex-cli` (Codex CLI default): `0.4061 [95% CI: 0.3574, 0.4652]` (`149/387` full-credit, Cycle 0→4: `0.7763 → 0.3250`, stale `11.4%`)
+   - **`OpenRSICompactor` v2.5 (`0.2.5`)**: **`0.5770 [95% CI: 0.4842, 0.6457]`** (**+17.09 pts with non-overlapping 95% CIs**, `221/387` full-credit, drift resistance `0.6403` vs `0.3750`, stale `3.8%`, `0` budget violations) — see full tables & charts in [`harness-rsi/reports/cb_leaderboard.md`](./harness-rsi/reports/cb_leaderboard.md).
+
+---
+
+## Experiment Ledger (Models, Seeds, Budgets, Splits & Negative Results)
+
+All metrics below are from **checked-in archived outputs** (no live LLM or GPU runs were executed during offline CI verification). Suites and probe denominators are kept strictly separate.
+
+| Track / Run | Model / Compactor | Seed / Split / Denominator | Budget & Decoding | Outcome (Archived) | Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Harness Arena** | `codex exec` (`codex-default`, `low`) + `compactor.py` | 2 train (`16` tests) / 1 held-out (`8` tests), disjoint target files | `18%` budget (`2,275`–`2,816` tok) | Gen 0 `0.000` → Gen 3 `1.000` (`16/16` train, `8/8` HO); Gen 1–2 `invalid` | [`evolution_history.json`](harness-rsi/reports/evolution_history.json) |
+| **CB `practice` Full** | `codex exec` (`codex-default`, build ID unlogged) + `OpenRSICompactor` v1 / v2 / v2.5 | `practice`, `seed_group="default"`, `48` cases, `4,546` probes | `2,048` tok/cycle, 4 drift cycles | v1 `0.7622` (`3,535/4,546`) → v2 `0.7673` (`3,458/4,546`) → v2.5 `0.8059` (`3,624/4,546`), `0` violations | [`cb_practice48_openrsi_v2_5.summary.json`](harness-rsi/reports/cb_practice48_openrsi_v2_5.summary.json) |
+| **CB `stress_1024`** | `codex exec` (`codex-default`, build ID unlogged) + `codex-cli` vs v2.5 | `practice`, `seed_group="stress_1024"`, `4` cases, `387` probes | `1,024` tok/cycle, 4 drift cycles | `0.4061` (`149/387`) vs **`0.5770`** (`221/387`, `+17.09` pts), `0` violations | [`cb_stress1024_openrsi_v2_5.summary.json`](harness-rsi/reports/cb_stress1024_openrsi_v2_5.summary.json) |
+| **CB Independent Dev** | `codex exec` (`codex-default`) + `OpenRSICompactor` v1 → v2 / v2.5 | `openrsi_dev` (`6` cases, `552` probes); `openrsi_dev_v3` (`6` cases, `570` probes, MD table) | `2,048` tok/cycle, 0 overlap with `default` | `openrsi_dev`: `0.7389` → `0.8096` (`452/552`); `openrsi_dev_v3`: v2 `0.727` → v2.5 `0.769` (`433/570`), v3.0/v3.1 reverted | [`cb_evolution_history.json`](harness-rsi/reports/cb_evolution_history.json), [`cb_leaderboard.md`](harness-rsi/reports/cb_leaderboard.md) |
+| **Model-RSI Run 1** | `Qwen/Qwen2.5-1.5B-Instruct` (Colab L4) | `seed=42`; Train `144` CD + `48` MBPP; Val `48`; HO `80` (`56` CD + `24` MBPP); Reg `10` | `temp=0.0`, `max_new_tokens=384` (Reg `160`) | Gen 0 `15.00%` → Gen 5 `18.75%` HO (`31.25%` Val, `90.00%` Reg); Gen 1/6/7 rejected | [`evolution_history.json`](model-rsi/reports/evolution_history.json) |
+| **Model-RSI Run 2** | `Qwen/Qwen3.5-2B` (Colab L4, DeltaNet-Safe LoRA) | Train Big-Math L1-2 + KodCode + MBPP; Hard Val `40`; HO `80` (`40` MATH-500 + `40` HE+); Reg `10` | `temp=0.0`, `max_new_tokens=512` | Gen 0 `42.50%` → Gen 3 `48.75%` HO (`37.50%` MATH-500, `60.00%` HE+, `90.00%` Reg); Gen 1 rejected (`-6.25%`) | [`qwen35_2b_evolution_history.json`](model-rsi/reports/qwen35_2b_evolution_history.json) |
+| **Phase 4A Flywheel** | `Qwen/Qwen3.5-2B` (Colab T4, DeltaNet-Safe LoRA) | `seed=42`; `48` cases → `36` train / `6` val / `6` HO (`732` rows, `714` raw IDs + SHA-256 prompt digest, `4,659` probes) + `322` train patch rows | Gen 0–3: `max_len=3200`, `256` new tok, `249` HO probes; Gen 4: `max_len=3584`, `384` new tok, `260` HO probes | Gen 0 `53.15%` (`127/249`) → Gen 3 `59.28%` (`141/249`); Gen 2 rejected (`fp16` overflow); Gen 4 `58.44%` (`149/260` — diff. subset) | [`flywheel_evolution_history.json`](model-rsi/reports/flywheel_evolution_history.json) |
+| **Phase 4B / 4.2 Starter** | `Qwen/Qwen3.5-2B` (Raw / Gen 3 / Gen 4) × `truncate-last-n` vs `OpenRSICompactor` | `starter`, `seed_group="default"`, `8` cases (`0` overlap with `48` Elite), `102` probes | `2,048` tok/cycle, `default_max_new_tokens=768` (Gen 0/3) / `1024` (Gen 4) | `cell1` `0.5620` (`59/102`), `cell2` `0.4595`, `cell3` `0.5826`, `cell4` `0.4965`, `cell3_gen4` **`0.6155`**, `cell4_gen4` **`0.5278`** (`29/32` valid patches) | [`flywheel_ablation_4way.json`](model-rsi/reports/flywheel_ablation_4way.json) |
+| **Phase 5 & 6** | `Qwen/Qwen3.5-2B` (2-Turn Repair & Task Arithmetic) | `seed=42`; runners & offline tests ready | Pending Colab GPU execution | **No GPU experiment archive checked in yet** | [`run_phase5_agentic_debug.py`](model-rsi/colab/run_phase5_agentic_debug.py), [`run_phase6_unified_rsi.py`](model-rsi/colab/run_phase6_unified_rsi.py) |
+
+### Key Negative Results, Rejected Runs & Caveats
+
+1. **Starter Gen 4 + Compactor (`0.5278`) vs Gen 4 + Truncation (`0.6155`)**: On `starter/default` (`102` probes), co-evolution raised `OpenRSICompactor` atomic patch validity from `0%` to `90.62%` (`29/32`) and beat `Raw 2B + Harness` (`0.4595 → 0.5278`, `+6.83` pts), **but `Gen 4 + OpenRSICompactor` (`0.5278`) still trailed `Gen 4 + truncate-last-n` (`0.6155`) by `-8.77` points** (and `Raw 2B + Harness` `0.4595` trailed `Raw 2B + trunc` `0.5620` by `-10.25` pts). Additionally, `full_credit_probes` was not recorded in `flywheel_ablation_4way.json` for the two Gen 4 rows.
+2. **Archive-only `practice` comparison & `v2` probe-count regression**: The `0.7622` vs `0.8059` comparison reflects archived `.summary.json` runs (raw `.jsonl` / `.traces.jsonl` logs are not in git). Notably, `v2` (`0.7673`) had *fewer* full-credit probes (`3,458/4,546`) than `v1` (`3,535/4,546`) because budget eviction hurt `decision_override` (`0.9547 → 0.7171`) and `provenance_authority` (`0.9846 → 0.8308`).
+3. **Reverted `openrsi_dev_v3` & Model-RSI failed generations**: Prompt rewrites `v3.0` (`0.678`) and `v3.1` (`0.595`) both regressed below `v2` (`0.727`) and were reverted. In Model-RSI, Run 1 rejected Gen 1 (`star_sft`), Gen 6 (`lineage_soup`), and Gen 7 (`pure_rlvr_grpo_v2`), while Gen 3 (`grpo_rlvr`) exposed a length-collapse reward hack (`46.1` tokens, Countdown L1 `0%`) cured by pure-binary RLVR; Run 2 Gen 1 (`all-linear` GRPO) dropped `-6.25%` (`42.50% → 36.25%`) from perturbing DeltaNet `in_proj_a`/`in_proj_b`; Phase 4A Gen 2 DPO failed via T4 `fp16` `GradScaler` overflow (`loss=0.6931`).
+4. **Phase 4.2 vs 4A denominator mismatch**: Gen 0–3 evaluated a deterministic 40-batch held-out slice (`249` probes), whereas Phase 4.2 Gen 4 evaluated a shuffled 40-batch slice (`260` probes, `seed=42`) — compare those two numbers with their distinct denominators in mind.
 
 ---
 
@@ -122,8 +148,11 @@ Using **zero extra API cost** (powered locally by `codex exec` via ChatGPT OAuth
 
 ```text
 openrsi/
-├── README.md                              # Project overview, architecture & results (EN)
-├── README_zh.md                           # Project overview (ZH)
+├── README.md                              # Project overview, architecture & experiment ledger (EN)
+├── README_zh.md                           # Project overview & experiment ledger (ZH)
+├── .github/workflows/reproducibility.yml  # Offline CI checks (inspect, audit-splits/holdout, pytest)
+├── scripts/
+│   └── inspect_results.py                 # Stdlib-only archived result & integrity inspector (`--check`)
 ├── harness-rsi/
 │   ├── README.md / README_zh.md           # Harness-RSI architecture & quickstart
 │   ├── arena/
@@ -131,12 +160,19 @@ openrsi/
 │   │   └── context-compaction/            # Long-horizon compaction benchmark (Train + Held-out)
 │   ├── harness/
 │   │   ├── compactor.py                   # Evolved deterministic compactor (v1 arena)
-│   │   └── cb_compactor.py                # Evolved Delta Evidence Ledger (CompactBench)
+│   │   ├── cb_compactor.py                # Evolved Delta Evidence Ledger (CompactBench)
+│   │   └── middleware.py                  # SessionCompactionMiddleware
 │   ├── evolver/                           # `openrsi` CLI, Codex client, evaluator & RSI engine
-│   └── reports/                           # Evolution curves, archives & CompactBench leaderboard
+│   ├── reports/                           # Evolution curves, archives & CompactBench leaderboard
+│   └── tests/                             # Offline middleware, arena split & report integrity tests
 └── model-rsi/
-    ├── README.md / README_zh.md           # Model-RSI architecture & roadmap
-    └── requirements-colab.txt             # GPU training dependencies (for Colab Phase 3)
+    ├── README.md / README_zh.md           # Model-RSI architecture, results & roadmap
+    ├── model_rsi/                         # Core protocol, CLI, gating, tasks, trainers & provider
+    ├── colab/                             # End-to-end GPU training/evaluation scripts
+    ├── data/                              # Frozen flywheel (732 rows) & patch distill (322 rows) exports
+    ├── reports/                           # Evolution histories, ablation JSON & plots
+    ├── tests/                             # Deterministic verifier, split, holdout & ablation tests
+    └── requirements-colab.txt             # GPU training dependencies (for Colab)
 ```
 
 ---

@@ -67,9 +67,9 @@ Closed the full Dual-Loop Flywheel using `harness-rsi`'s 48 Elite cases (4,659 o
 - **Phase 4A (`Harness → Model`, 249 unseen 32k Elite probes)**: `53.15% (Gen 0) → 56.97% (Gen 1 Distill) → 59.28% (Gen 3 Hard-Neg STaR)` (**`+6.13%`**, full-credit `127/249 → 141/249`, JSON `100%`, regression locked at `90.00%`; P0 `reference_resolution` **`52.78% → 67.50%` (+14.72%)**, P1 `conditional_scope` **`32.81% → 46.25%` (+13.44%)**).
 - **Phase 4.2 (`Compactor + Reader` Co-Evolution, Gen 4)**: Added 322 atomically verified Compactor Diff + Audit examples ([`compactbench_patch.py`](./model_rsi/tasks/compactbench_patch.py)) + 743 `buried_constraint` precision-calibrated batches from the same 36 train cases:
   - **Compactor Atomic Patch Validity (`compactor_valid_patch_rate`)**: surged from **`0.00%`** (Raw 2B / Gen 3 regex fallback) to **`90.62%` (29/32 real atomic patches accepted by `_apply_delta`)**!
-  - **Official `starter/default` (102 probes) Cell 3 (`Gen 4 + truncate-last-n`)**: **`56.20% → 58.26% → 61.55%` (`+5.35%` vs Raw 2B)**, drift resistance **`54.17% → 64.87%` (`+10.70%`)**!
-  - **Official `starter/default` Cell 4 (`Gen 4 + OpenRSICompactor v0.2.4`)**: **`45.95% → 49.65% → 52.78%` (`+6.83%` vs Raw 2B + Harness)**, stale-memory rate slashed **`-20.00%`** (`53.33% → 33.33%`)!
-  - **Locked 32k Elite Held-out (260 probes, `max_length=3584`)**: single-stage from raw `Qwen3.5-2B` reached **`58.44%` (`+5.29%`, JSON `100%`, Regression `90.00%`)**, boosting bottleneck **`buried_constraint` from `18.23% → 26.00%` (`+7.77%`)**, `decision_override` to **`84.48%`**, and `provenance_authority` to **`84.78%`**.
+  - **Official `starter/default` (102 probes) Cell 3 (`Gen 4 + truncate-last-n`)**: **`56.20% → 58.26% → 61.55%` (`+5.35%` vs Raw 2B)**, drift resistance **`54.17% → 64.87%` (`+10.70%`)** (`full_credit_probes` not recorded in `flywheel_ablation_4way.json`).
+  - **Official `starter/default` Cell 4 (`Gen 4 + OpenRSICompactor v0.2.4`)**: **`45.95% → 49.65% → 52.78%` (`+6.83%` vs Raw 2B + Harness)**, stale-memory rate slashed **`-20.00%`** (`53.33% → 33.33%`) (`full_credit_probes` not recorded). Note that within `starter/default` at 2B scale, `Gen 4 + OpenRSICompactor` (`0.5278`) still scored **`-8.77` points below** `Gen 4 + truncate-last-n` (`0.6155`).
+  - **Locked 32k Elite Held-out (260-probe subset vs Gen 0–3's 249-probe subset, `max_length=3584`)**: single-stage from raw `Qwen3.5-2B` reached **`58.44%` (`149/260`, JSON `100%`, Regression `90.00%`)**, boosting bottleneck **`buried_constraint` from `18.23% → 26.00%` (`+7.77%`)**, `decision_override` to **`84.48%`**, and `provenance_authority` to **`84.78%`** (note: because Gen 4 evaluated a different 40-batch shuffled subset `260` probes vs Gen 0–3 `249` probes, compare absolute denominators cautiously).
   - Full analysis in [`reports/phase4_flywheel_report.md`](./reports/phase4_flywheel_report.md).
 
 ### Run 2 (Flagship): `Qwen/Qwen3.5-2B` on Official Open-Source RLVR Benchmarks (`MATH-500` + `HumanEval+`)
@@ -112,8 +112,9 @@ Full diagnostics (including the Gen 3 length-collapse reward-hacking diagnosis a
 
 ```bash
 cd model-rsi
-uv run pytest -v                        # Run 11 deterministic verifier, curriculum, gating, patch & agentic tests
-uv run model-rsi audit-splits           # Verify zero case_id leakage across train / val / held_out / starter
+uv run pytest -q -rs                    # Run deterministic verifier, split, holdout, gating & agentic tests (24 passed, 1 skipped without raw traces)
+uv run model-rsi audit-splits           # Verify zero case_id leakage across train / val / held_out / official starter
+uv run model-rsi audit-holdout          # Offline independent-holdout & control/ablation denominator audit
 uv run model-rsi export-patch-dataset   # Rebuild verified Compactor patch distillation dataset (322 examples)
 uv run model-rsi status                 # Inspect multi-generation evolution ledger
 uv run model-rsi plot                   # Render reports/evolution_curve.png
@@ -135,4 +136,4 @@ For full GPU post-training on Google Colab (T4 / L4 / A100), use our end-to-end 
 - [x] **M2 — Verified SFT / Rejection Sampling Loop**: End-to-end iterative STaR (completion-only LoRA SFT) & Iterative DPO pipelines with automated held-out & regression gating (`model_rsi/trainers/star_sft.py`, `iterative_dpo.py`, `gating.py`).
 - [x] **M3 — RLVR (GRPO) Integration**: Pluggable sandboxed online GRPO training loop with anti-reward-hacking pure-binary verifiable rewards (`model_rsi/trainers/grpo_rlvr.py`).
 - [x] **M4 — Frontier Curriculum & Dual-Loop Flywheel (Phase 4 & 4.2)**: Frontier mastery scheduler (`model_rsi/curriculum.py`), Compactor+Reader co-evolution (`compactbench_patch.py`, `90.62%` atomic patch validity), official `HFCompactBenchProvider` 2×2 ablation, and closed-loop distillation from [`harness-rsi`](../harness-rsi/README.md).
-- [x] **M5 — Multi-Turn Agentic Self-Repair & Unified Task Arithmetic Infrastructure (Phase 5 & 6)**: 2-turn sandbox debugging & traceback self-repair RLVR engine (`model_rsi/tasks/agentic_debug.py`), DeltaNet-Safe Task Arithmetic merger (`merge_task_arithmetic`), and reproducible Colab GPU runners.
+- [x] **M5 — Multi-Turn Agentic Self-Repair & Unified Task Arithmetic Infrastructure (Phase 5 & 6)**: 2-turn sandbox debugging & traceback self-repair RLVR engine (`model_rsi/tasks/agentic_debug.py`), DeltaNet-Safe Task Arithmetic merger (`merge_task_arithmetic`), and reproducible Colab GPU runners (larger independent GPU evaluation runs remain open).

@@ -73,3 +73,61 @@ def audit_splits(
     if not patch_ids or not patch_ids.issubset(groups["train"]):
         raise ValueError("Patch data must be nonempty and contain only training cases")
     return {name: len(cases) for name, cases in groups.items()} | {"patch_train": len(patch_ids)}
+
+
+def compare_ablation_records(
+    control: dict[str, object],
+    treatment: dict[str, object],
+    *,
+    label: str = "ablation",
+) -> dict[str, object]:
+    """Compare a predefined control vs treatment ablation row on matching suite/denominators."""
+    for key in ("suite", "seed_group", "total_probes"):
+        if control.get(key) != treatment.get(key):
+            raise ValueError(
+                f"Cannot compare {label}: mismatched {key} "
+                f"({control.get(key)!r} vs {treatment.get(key)!r})"
+            )
+    ctrl_score = float(control["official_score"])
+    trt_score = float(treatment["official_score"])
+    return {
+        "label": label,
+        "suite": str(control["suite"]),
+        "seed_group": str(control["seed_group"]),
+        "total_probes": int(control["total_probes"]),
+        "control_tag": str(control.get("tag", control.get("model_label", "control"))),
+        "treatment_tag": str(treatment.get("tag", treatment.get("model_label", "treatment"))),
+        "control_score": ctrl_score,
+        "treatment_score": trt_score,
+        "delta_points": round(100.0 * (trt_score - ctrl_score), 2),
+    }
+
+
+def audit_holdout_tasks(tasks: Iterable[VerifiableTask]) -> dict[str, int]:
+    """Verify held-out flywheel batches exist, are disjoint from train/val, and count probes."""
+    by_split: dict[str, set[str]] = {"train": set(), "val": set(), "held_out": set()}
+    ho_rows = 0
+    ho_probes = 0
+    for task in tasks:
+        if task.split not in by_split:
+            raise ValueError(f"Unexpected split in flywheel tasks: {task.split}")
+        cid = _case_id(task.metadata.get("case_id"))
+        by_split[task.split].add(cid)
+        if task.split == "held_out":
+            ho_rows += 1
+            probes = task.verifier_spec.get("probes") or []
+            if not probes:
+                raise ValueError(f"Held-out task {task.task_id} has no probes")
+            ho_probes += len(probes)
+
+    if not by_split["held_out"]:
+        raise ValueError("No held_out cases found")
+    if not by_split["held_out"].isdisjoint(by_split["train"]):
+        raise ValueError("held_out overlaps train")
+    if not by_split["held_out"].isdisjoint(by_split["val"]):
+        raise ValueError("held_out overlaps val")
+    return {
+        "held_out_cases": len(by_split["held_out"]),
+        "held_out_rows": ho_rows,
+        "held_out_probes": ho_probes,
+    }

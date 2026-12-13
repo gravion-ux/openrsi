@@ -51,7 +51,7 @@
 
 **Gen 4（`compactor_reader_co_sft`，DeltaNet-Safe LoRA + Completion-Only Loss）实测结果**：
 1. **Compactor 原子补丁通过率从 `0.00%` 飙升至 `90.62%`（29 / 32 次真实原子补丁通过 `_apply_delta` 协议校验，并主动触发 8 次二阶段 Audit 审计）**，彻底打破小模型驱动严格脚手架必然回退的魔咒；
-2. **官方 `starter/default`（102 探针）全面刷新**：
+2. **官方 `starter/default`（102 探针）对比（注意 Gen 4 行在 `flywheel_ablation_4way.json` 中未记录 `full_credit_probes`）**：
    - **Cell 3（Gen 4 + `truncate-last-n`）**：官方分 **`56.20% → 58.26% → 61.55%`（`+5.35%` vs Raw 2B）**，抗漂移率 **`54.17% → 64.87%`（`+10.70%`）**；
-   - **Cell 4（Gen 4 + `OpenRSICompactor v0.2.4`）**：官方分 **`45.95% → 49.65% → 52.78%`（`+6.83%` vs Raw 2B + Harness）**，陈旧记忆错误率从 `53.33%` 骤降至 **`33.33%`（`-20.00%`）**，平均产出账本长度压缩至 `1,756.7` tokens（0 预算违规）；
-3. **32k Elite 锁定留出集（260 探针，`max_length=3584`）**：单阶段从原始 `Qwen3.5-2B` 训练即达 **`58.44%`（`+5.29%`，149/260 满分，JSON 100%，通用回归稳锁 `90.00%`）**，其中瓶颈家族 **`buried_constraint` 从 `18.23%` 跃升至 `26.00%`（`+7.77%`）**，**`decision_override` 达 `84.48%`**、**`provenance_authority` 达 `84.78%`**。
+   - **Cell 4（Gen 4 + `OpenRSICompactor v0.2.4`）**：官方分 **`45.95% → 49.65% → 52.78%`（`+6.83%` vs Raw 2B + Harness）**，陈旧记忆错误率从 `53.33%` 骤降至 **`33.33%`（`-20.00%`）**，平均产出账本长度压缩至 `1,756.7` tokens（0 预算违规）；但在 2B 模型的 `starter/default` 上，`Gen 4 + OpenRSICompactor`（`0.5278`）仍低于 `Gen 4 + truncate-last-n`（`0.6155`）**`-8.77` 个百分点**；
+3. **32k Elite 锁定留出集（260 探针子集，区别于 Gen 0–3 的 249 探针子集，`max_length=3584`）**：单阶段从原始 `Qwen3.5-2B` 训练即达 **`58.44%`（149/260 满分，JSON 100%，通用回归稳锁 `90.00%`）**，其中瓶颈家族 **`buried_constraint` 从 `18.23%` 跃升至 `26.00%`（`+7.77%`）**，**`decision_override` 达 `84.48%`**、**`provenance_authority` 达 `84.78%`**（因抽样分母不同，249 vs 260 探针得分不宜直接相减）。

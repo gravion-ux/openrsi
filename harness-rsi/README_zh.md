@@ -92,6 +92,6 @@ uv run pytest tests/test_middleware.py -v
 ## 路线图（Roadmap）
 
 - [x] **H1 — 最小自修改闭环**：`openrsi` 命令行驱动器，完成沙盒/确定性验分与自动保留/回滚门控。
-- [x] **H2 — 结构化 Trace 归因与 CompactBench 48 题突破**：建成 `openrsi cb-analyze` 根因分析（首轮漏提 vs 后期驱逐 vs 混淆），全量 48 题 Elite `practice`（4,546 探针）从 `0.762 → 0.806 [0.784, 0.829]`（0 违规），在 `1,024` tokens 极限压测（~50× 压缩）下以 **`0.577` vs `0.406`（+17.1%）** 大幅领先 `built-in:codex-cli`。
+- [x] **H2 — 结构化 Trace 归因与 CompactBench 48 题突破**：建成 `openrsi cb-analyze` 根因分析（首轮漏提 vs 后期驱逐 vs 混淆），全量 48 题 Elite `practice`（4,546 探针）归档摘要从 `0.7622 → 0.8059 [0.7843, 0.8287]`（0 违规），在 `1,024` tokens 极限压测（~50× 压缩）下以 **`0.5770` vs `0.4061`（+17.09 个百分点）** 领先 `built-in:codex-cli`。
 - [x] **H3 — 可插拔长会话压缩中间件**：已封装 `SessionCompactionMiddleware`（`harness/middleware.py`），可直接接入实时长对话 Agent 工作流。
-- [ ] **H4 — 向 Model-RSI 导出高质量轨迹**：将验证通过的优质运行轨迹自动导出为标准数据集，供 [`model-rsi`](../model-rsi/README_zh.md) 使用。
+- [ ] **H4 — 向 Model-RSI 导出高质量轨迹**：已提交冻结导出集（`model-rsi/data/compactbench_flywheel_v1.jsonl.gz` 与 `compactbench_patch_distill_v1.jsonl.gz`），但原始 `.traces.jsonl` 未入库，且 `harness-rsi` 侧的通用自动导出 CLI 仍待补齐。

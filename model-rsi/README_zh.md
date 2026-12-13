@@ -67,9 +67,9 @@ flowchart LR
 - **Phase 4A（`Harness → Model`，249 个未见 32k Elite 官方探针）**：`53.15% (Gen 0) → 56.97% (Gen 1 蒸馏) → 59.28% (Gen 3 难例纠偏)`（**`+6.13%`**，满分探针 `127/249 → 141/249`，JSON 合规 `100%`，通用回归稳锁 `90.00%`；P0 瓶颈 `reference_resolution` **`52.78% → 67.50%` (+14.72%)**，P1 瓶颈 `conditional_scope` **`32.81% → 46.25%` (+13.44%)**）。
 - **Phase 4.2（`Compactor + Reader` 双角色联合进化，Gen 4）**：新增严格 `train` 隔离的 322 条原子校验补丁/审计样本（[`compactbench_patch.py`](./model_rsi/tasks/compactbench_patch.py)）与 743 条 `buried_constraint` 多选精准度校准样本：
   - **Compactor 原子补丁通过率（`compactor_valid_patch_rate`）**：从 Raw 2B / Gen 3 的 **`0.00%`**（全部回退正则）跃升至 **`90.62%`（29/32 次真实原子补丁通过 `_apply_delta` 协议）**！
-  - **官方 `starter/default`（102 探针）Cell 3（`Gen 4 + truncate-last-n`）**：**`56.20% → 58.26% → 61.55%`（`+5.35%` vs Raw 2B）**，抗漂移率 **`54.17% → 64.87%`（`+10.70%`）**！
-  - **官方 `starter/default` Cell 4（`Gen 4 + OpenRSICompactor v0.2.4`）**：**`45.95% → 49.65% → 52.78%`（`+6.83%` vs Raw 2B + Harness）**，陈旧记忆错误率骤降 **`-20.00%`**（`53.33% → 33.33%`）！
-  - **锁定 32k Elite 留出集（260 探针，`max_length=3584`）**：单阶段即达 **`58.44%`（`+5.29%`，JSON `100%`，回归 `90.00%`）**，其中瓶颈家族 **`buried_constraint` 从 `18.23% → 26.00%`（`+7.77%`）**、`decision_override` 达 **`84.48%`**、`provenance_authority` 达 **`84.78%`**。详见 [`reports/phase4_flywheel_report.md`](./reports/phase4_flywheel_report.md)。
+  - **官方 `starter/default`（102 探针）Cell 3（`Gen 4 + truncate-last-n`）**：**`56.20% → 58.26% → 61.55%`（`+5.35%` vs Raw 2B）**，抗漂移率 **`54.17% → 64.87%`（`+10.70%`）**（`flywheel_ablation_4way.json` 未记录该组 `full_credit_probes`）。
+  - **官方 `starter/default` Cell 4（`Gen 4 + OpenRSICompactor v0.2.4`）**：**`45.95% → 49.65% → 52.78%`（`+6.83%` vs Raw 2B + Harness）**，陈旧记忆错误率骤降 **`-20.00%`**（`53.33% → 33.33%`）（未记录 `full_credit_probes`）。注意在 2B 规模的 `starter/default` 上，`Gen 4 + OpenRSICompactor`（`0.5278`）仍比 `Gen 4 + truncate-last-n`（`0.6155`）低 **`-8.77` 个百分点**。
+  - **锁定 32k Elite 留出集（260 探针子集，区别于 Gen 0–3 的 249 探针子集，`max_length=3584`）**：单阶段即达 **`58.44%`（`149/260`，JSON `100%`，回归 `90.00%`）**，其中瓶颈家族 **`buried_constraint` 从 `18.23% → 26.00%`（`+7.77%`）**、`decision_override` 达 **`84.48%`**、`provenance_authority` 达 **`84.78%`**（因抽样分母不同，不宜与 Gen 0–3 的 249 探针直接同比）。详见 [`reports/phase4_flywheel_report.md`](./reports/phase4_flywheel_report.md)。
 
 ### 实验 2（主力基座）：`Qwen/Qwen3.5-2B` × 开源成熟 RLVR 基准（`MATH-500` + `HumanEval+`）
 
@@ -111,8 +111,9 @@ flowchart LR
 
 ```bash
 cd model-rsi
-uv run pytest -v                        # 运行 11 项确定性验证器、课程、门控、补丁与多轮自修复单测
+uv run pytest -q -rs                    # 运行确定性验证器、划分隔离、留出审计、门控与自修复单测（24 通过，无原始轨迹时 1 跳过）
 uv run model-rsi audit-splits           # 一键审计 train / val / held_out / starter 零泄漏
+uv run model-rsi audit-holdout          # 离线审计独立留出集与预设对照/消融分母一致性
 uv run model-rsi export-patch-dataset   # 重建 322 条原子校验通过的 Compactor 补丁蒸馏集
 uv run model-rsi status                 # 查看多代模型进化账本
 uv run model-rsi plot                   # 生成 reports/evolution_curve.png
@@ -134,4 +135,4 @@ uv run model-rsi import-harness         # 从 harness-rsi 导入已验证轨迹�
 - [x] **M2 — 验证 SFT / 拒绝采样闭环**：在开源模型上跑通端到端 Completion-Only STaR SFT 与 Iterative DPO 管线及自动留出集/回归门控（`model_rsi/trainers/star_sft.py`、`iterative_dpo.py`、`gating.py`）。
 - [x] **M3 — 接入 RLVR（GRPO）**：提供面向代码与可验证推理任务的可插拔沙盒在线强化学习训练流，内置防奖励黑客纯二值验证奖励（`model_rsi/trainers/grpo_rlvr.py`）。
 - [x] **M4 — 前沿课程与双循环飞轮（Phase 4 & 4.2）**：前沿难度调度（`curriculum.py`）、Compactor+Reader 联合进化（`compactbench_patch.py`，原子补丁通过率 `90.62%`）、官方 `HFCompactBenchProvider` 消融闭环与 [`harness-rsi`](../harness-rsi/README_zh.md) 只读蒸馏。
-- [x] **M5 — 多轮 Agentic 自修复与统一多域融合底座（Phase 5 & 6）**：2 轮沙箱调试与 Traceback 自修复引擎（`model_rsi/tasks/agentic_debug.py`）、DeltaNet-Safe Task Arithmetic 融合器（`merge_task_arithmetic`）及全套 Colab 端到端脚本。
+- [x] **M5 — 多轮 Agentic 自修复与统一多域融合底座（Phase 5 & 6）**：2 轮沙箱调试与 Traceback 自修复引擎（`model_rsi/tasks/agentic_debug.py`）、DeltaNet-Safe Task Arithmetic 融合器（`merge_task_arithmetic`）及全套 Colab 端到端脚本（独立大样本 GPU 评测运行仍待开展）。

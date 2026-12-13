@@ -92,6 +92,6 @@ uv run pytest tests/test_middleware.py -v
 ## Roadmap
 
 - [x] **H1 — Minimal Self-Editing Loop**: CLI runner (`openrsi`) with sandbox/deterministic verifier and automatic keep/rollback gating.
-- [x] **H2 — Trace-Driven Diagnostics & CompactBench Elite Mastery**: Built `openrsi cb-analyze` structural trace diagnostics (birth-loss vs drift-eviction vs confusion), pushed full 48-case Elite `practice` (4,546 probes) from `0.762 → 0.806 [0.784, 0.829]` with `0` budget violations, and beat `built-in:codex-cli` by **+17.1 pts** (`0.577` vs `0.406`) at `1,024`-token extreme compression (~50×).
+- [x] **H2 — Trace-Driven Diagnostics & CompactBench Elite Mastery**: Built `openrsi cb-analyze` structural trace diagnostics (birth-loss vs drift-eviction vs confusion), pushed full 48-case Elite `practice` (4,546 probes) archived summaries from `0.7622 → 0.8059 [0.7843, 0.8287]` with `0` budget violations, and beat `built-in:codex-cli` by **+17.09 pts** (`0.5770` vs `0.4061`) at `1,024`-token extreme compression (~50×).
 - [x] **H3 — Plug-and-Play Session Compaction Middleware**: Packaged `SessionCompactionMiddleware` (`harness/middleware.py`) for live long-horizon agent workflows.
-- [ ] **H4 — Trajectory Export for Model-RSI**: Automatically export verified successful runs into a standard dataset format consumable by [`model-rsi`](../model-rsi/README.md).
+- [ ] **H4 — Trajectory Export for Model-RSI**: Frozen exports (`model-rsi/data/compactbench_flywheel_v1.jsonl.gz`, `compactbench_patch_distill_v1.jsonl.gz`) are checked in, while raw `.traces.jsonl` runs are omitted from git and a unified `harness-rsi` export CLI command remains open.

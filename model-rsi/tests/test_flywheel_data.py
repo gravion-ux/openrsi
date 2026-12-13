@@ -71,3 +71,73 @@ def test_audit_rejects_invalid_data(corruption):
         tasks.append(task("e", "regression"))
     with pytest.raises(ValueError):
         audit_splits(tasks, patches, starter)
+
+
+def test_ablation_comparison_scaffolding_and_negative_deltas() -> None:
+    import json
+    from model_rsi.tasks.flywheel_data import compare_ablation_records
+
+    ablation_path = Path(__file__).resolve().parents[1] / "reports/flywheel_ablation_4way.json"
+    rows = json.loads(ablation_path.read_text(encoding="utf-8"))
+    by_tag = {r["tag"]: r for r in rows}
+
+    neg = compare_ablation_records(
+        by_tag["cell3_gen4_trunc"],
+        by_tag["cell4_gen4_harness"],
+        label="Gen 4 trunc vs compactor",
+    )
+    assert neg["suite"] == "starter"
+    assert neg["total_probes"] == 102
+    assert neg["control_score"] == pytest.approx(0.6155)
+    assert neg["treatment_score"] == pytest.approx(0.5278)
+    assert neg["delta_points"] == pytest.approx(-8.77)
+
+    # Refuse merging or comparing incompatible suites/denominators
+    other_suite = dict(by_tag["cell4_gen4_harness"], suite="practice")
+    with pytest.raises(ValueError, match="mismatched suite"):
+        compare_ablation_records(by_tag["cell3_gen4_trunc"], other_suite)
+    other_probes = dict(by_tag["cell4_gen4_harness"], total_probes=4546)
+    with pytest.raises(ValueError, match="mismatched total_probes"):
+        compare_ablation_records(by_tag["cell3_gen4_trunc"], other_probes)
+
+
+def test_cli_audit_splits_and_audit_holdout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import gzip
+    from typer.testing import CliRunner
+    from model_rsi.cli import app
+    from model_rsi.tasks.flywheel_data import audit_holdout_tasks
+
+    model_rsi_root = Path(__file__).resolve().parents[1]
+    monkeypatch.chdir(model_rsi_root)
+    runner = CliRunner()
+
+    res_splits = runner.invoke(app, ["audit-splits"])
+    assert res_splits.exit_code == 0, res_splits.output
+    assert "SPLIT AUDIT PASSED:" in res_splits.output
+    assert "train=36, val=6, held_out=6" in res_splits.output
+
+    res_ho = runner.invoke(app, ["audit-holdout"])
+    assert res_ho.exit_code == 0, res_ho.output
+    assert "HOLDOUT AUDIT PASSED:" in res_ho.output
+    assert "held_out_cases=6, held_out_rows=101, held_out_probes=637" in res_ho.output
+    assert "-8.77 pts" in res_ho.output
+
+    # Verify audit-holdout & audit_holdout_tasks reject empty/contaminated held-out
+    ho_with_probe = VerifiableTask(
+        task_id="x",
+        domain="compactbench_flywheel",
+        split="held_out",
+        prompt="example",
+        verifier_spec={"probes": [{"key": "p"}]},
+        metadata={"case_id": "x"},
+    )
+    with pytest.raises(ValueError, match="held_out overlaps train"):
+        audit_holdout_tasks([task("x", "train"), ho_with_probe])
+
+    bad_fw = tmp_path / "bad_fw.jsonl.gz"
+    with gzip.open(bad_fw, "wt", encoding="utf-8") as f:
+        f.write(task("overlap_id", "train").model_dump_json() + "\n")
+        f.write(task("overlap_id", "held_out", prompt="different").model_dump_json() + "\n")
+    res_bad = runner.invoke(app, ["audit-splits", "--flywheel-gz", str(bad_fw)])
+    assert res_bad.exit_code == 1
+    assert "SPLIT AUDIT FAILED:" in res_bad.output

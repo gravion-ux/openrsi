@@ -168,5 +168,98 @@ def audit_splits(
     )
 
 
+@app.command("audit-holdout")
+def audit_holdout(
+    flywheel_gz: Path = typer.Option(
+        Path("data/compactbench_flywheel_v1.jsonl.gz"),
+        help="Gzipped Phase 4 Flywheel tasks",
+    ),
+    patch_gz: Path = typer.Option(
+        Path("data/compactbench_patch_distill_v1.jsonl.gz"),
+        help="Gzipped Phase 4.2 Compactor patch dataset",
+    ),
+    ablation_json: Path = typer.Option(
+        Path("reports/flywheel_ablation_4way.json"),
+        help="Archived starter ablation JSON",
+    ),
+    seed: int = typer.Option(42, help="Deterministic seed for Countdown split check"),
+) -> None:
+    """Run reproducible offline independent-holdout and control/ablation integrity checks."""
+    import json
+
+    from compactbench.scenarios.generate import expand_suite, get_suite
+
+    from model_rsi.tasks.compactbench_patch import load_patch_distill_gz
+    from model_rsi.tasks.compactbench_rlvr import verify_compactbench_batch
+    from model_rsi.tasks.countdown import verify_countdown
+    from model_rsi.tasks.flywheel_data import (
+        audit_holdout_tasks,
+        audit_splits as validate_splits,
+        compare_ablation_records,
+        load_flywheel_gz,
+    )
+
+    starter_ids = {
+        c.case_id
+        for c in expand_suite(get_suite("starter"), seed_group="default", cases_per_family=1)
+    }
+    try:
+        tasks = load_flywheel_gz(flywheel_gz)
+        split_counts = validate_splits(tasks, load_patch_distill_gz(patch_gz), starter_ids)
+        ho_counts = audit_holdout_tasks(tasks)
+
+        ho_tasks = [t for t in tasks if t.split == "held_out"]
+        for row in ho_tasks:
+            gold = verify_compactbench_batch(row, str(row.metadata["gold_response"]))
+            bad = verify_compactbench_batch(row, "not-valid-json")
+            if not (gold.passed and gold.reward == 1.0) or bad.passed or bad.reward != 0.0:
+                raise ValueError(f"Held-out verifier sanity check failed on {row.task_id}")
+
+        cd_tasks = generate_countdown_suite(seed=seed)
+        cd_sigs: dict[str, set[tuple[tuple[int, ...], int]]] = {}
+        cd_ho = [t for t in cd_tasks if t.split == "held_out"]
+        for t in cd_tasks:
+            sig = (tuple(sorted(t.verifier_spec["numbers"])), int(t.verifier_spec["target"]))
+            cd_sigs.setdefault(t.split, set()).add(sig)
+        if not (
+            cd_sigs["train"].isdisjoint(cd_sigs["val"])
+            and cd_sigs["train"].isdisjoint(cd_sigs["held_out"])
+            and cd_sigs["val"].isdisjoint(cd_sigs["held_out"])
+        ):
+            raise ValueError("Countdown split contamination detected")
+        for t in cd_ho:
+            ref = t.metadata["reference_solution"]
+            if not verify_countdown(t, f"<think>check</think><answer>{ref}</answer>").passed:
+                raise ValueError(f"Countdown held-out reference failed: {t.task_id}")
+
+        ablation_rows = json.loads(ablation_json.read_text(encoding="utf-8"))
+        by_tag = {r["tag"]: r for r in ablation_rows}
+        pairs = [
+            ("Raw 2B: Truncate vs Harness v2", "cell1_raw_trunc", "cell2_raw_harness"),
+            ("Flywheel Gen 3: Truncate vs Harness v2", "cell3_fw_trunc", "cell4_dual_loop"),
+            ("Co-Evolved Gen 4: Truncate vs Harness v0.2.4", "cell3_gen4_trunc", "cell4_gen4_harness"),
+            ("Harness-Equipped: Raw 2B vs Gen 4", "cell2_raw_harness", "cell4_gen4_harness"),
+        ]
+        comparisons = [
+            compare_ablation_records(by_tag[c], by_tag[t], label=lbl)
+            for lbl, c, t in pairs
+        ]
+    except (ValueError, KeyError, OSError) as exc:
+        console.print(f"HOLDOUT AUDIT FAILED: {exc}", markup=False)
+        raise typer.Exit(code=1) from exc
+
+    console.print(
+        "[bold green]HOLDOUT AUDIT PASSED:[/bold green] "
+        + ", ".join(f"{k}={v}" for k, v in (split_counts | ho_counts).items())
+        + f", countdown_ho={len(cd_ho)}, reg={len(get_regression_suite())}"
+    )
+    for cmp_row in comparisons:
+        console.print(
+            f"  {cmp_row['label']}: {cmp_row['control_score']:.4f} -> "
+            f"{cmp_row['treatment_score']:.4f} ({cmp_row['delta_points']:+.2f} pts, "
+            f"{cmp_row['suite']}/{cmp_row['seed_group']}, n={cmp_row['total_probes']})"
+        )
+
+
 if __name__ == "__main__":
     app()
