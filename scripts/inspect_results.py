@@ -24,27 +24,38 @@ def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _require_matching_metadata(
+    label: str,
+    left: dict[str, Any],
+    right: dict[str, Any],
+    keys: tuple[str, ...],
+) -> None:
+    for key in keys:
+        if key not in left or left[key] is None:
+            raise ValueError(f"Cannot compare {label}: missing {key} on baseline/control")
+        if key not in right or right[key] is None:
+            raise ValueError(f"Cannot compare {label}: missing {key} on candidate/treatment")
+        if left[key] != right[key]:
+            raise ValueError(
+                f"Cannot compare {label}: mismatched {key} ({left[key]!r} vs {right[key]!r})"
+            )
+
+
 def compare_summary_records(
     label: str, baseline: dict[str, Any], candidate: dict[str, Any]
 ) -> float:
-    for key in ("suite", "seed_group", "num_cases", "total_probes"):
-        if baseline.get(key) != candidate.get(key):
-            raise ValueError(
-                f"Cannot compare {label}: mismatched {key} "
-                f"({baseline.get(key)!r} vs {candidate.get(key)!r})"
-            )
+    _require_matching_metadata(
+        label, baseline, candidate, ("suite", "seed_group", "num_cases", "total_probes")
+    )
     return 100.0 * (float(candidate["overall_accuracy"]) - float(baseline["overall_accuracy"]))
 
 
 def compare_ablation_records(
     label: str, control: dict[str, Any], treatment: dict[str, Any]
 ) -> float:
-    for key in ("suite", "seed_group", "total_probes"):
-        if control.get(key) != treatment.get(key):
-            raise ValueError(
-                f"Cannot compare {label}: mismatched {key} "
-                f"({control.get(key)!r} vs {treatment.get(key)!r})"
-            )
+    _require_matching_metadata(
+        label, control, treatment, ("suite", "seed_group", "total_probes")
+    )
     return 100.0 * (float(treatment["official_score"]) - float(control["official_score"]))
 
 
