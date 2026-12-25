@@ -33,7 +33,15 @@ python3 scripts/inspect_results.py --check
 (cd harness-rsi && uv run --frozen --python 3.12 python -m pytest tests -q -rs)
 ```
 
-The first command reads and validates the archived results offline using only the Python standard library (zero training or live LLM inference). The remaining commands use `uv` and Python 3.12 (with network access only for initial dependency installation) to audit case isolation, independent held-out splits, predefined control/ablation pairs, verifiers, and middleware; without raw trajectory exports (`*.traces.jsonl` / `cb_practice48_openrsi_v1.jsonl`), one optional trace test in each suite skips (`2 skipped` total). GPU training is a separate [Colab workflow](model-rsi/colab/).
+The first command reads and validates the archived results offline using only the Python standard library (zero training or live LLM inference), displaying the two Flywheel probe subsets separately:
+
+```text
+  Model-RSI Phase 4/4.2 (Flywheel)     gens=5 (promoted=3, rejected=1)
+    249-probe subset (Gen 0-3): base=0.5315 peak=0.5928 (Gen 3)
+    260-probe subset (Gen 4): held_out=0.5844 (different shuffled subset; no cross-subset delta)
+```
+
+The remaining commands use `uv` and Python 3.12 (with network access only for initial dependency installation) to audit case isolation, independent held-out splits, predefined control/ablation pairs, verifiers, and middleware; without raw trajectory exports (`*.traces.jsonl` / `cb_practice48_openrsi_v1.jsonl`), one optional trace test in each suite skips (`2 skipped` total). GPU training is a separate [Colab workflow](model-rsi/colab/).
 
 The frozen export contains 732 rows and 714 original task IDs. Each of 18 IDs covers two different prompts. The loader gives those variants stable prompt-digest suffixes while preserving order, content and split membership. The complete frozen export counts 4,659 probe occurrences separately from the 4,546 practice probes.
 

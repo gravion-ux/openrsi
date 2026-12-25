@@ -138,6 +138,32 @@ def verify_archived_integrity() -> None:
         compare_ablation_records(label, by_tag[ctrl_tag], by_tag[trt_tag])
 
 
+def format_history_lines(label: str, hist: list[dict[str, Any]]) -> list[str]:
+    promoted = sum(1 for h in hist if h.get("status") == "promoted")
+    rejected = sum(1 for h in hist if h.get("status") == "rejected")
+    if "Flywheel" in label:
+        gen0_3 = [h for h in hist if h.get("generation", -1) <= 3]
+        gen4 = [h for h in hist if h.get("generation", -1) >= 4]
+        lines = [f"  {label:<36} gens={len(hist)} (promoted={promoted}, rejected={rejected})"]
+        if gen0_3:
+            best_249 = max(gen0_3, key=lambda h: h.get("held_out_pass_at_1", 0.0))
+            lines.append(
+                f"    249-probe subset (Gen 0-3): base={gen0_3[0]['held_out_pass_at_1']:.4f} "
+                f"peak={best_249['held_out_pass_at_1']:.4f} (Gen {best_249['generation']})"
+            )
+        for row in gen4:
+            lines.append(
+                f"    260-probe subset (Gen {row['generation']}): "
+                f"held_out={row['held_out_pass_at_1']:.4f} (different shuffled subset; no cross-subset delta)"
+            )
+        return lines
+    best = max(hist, key=lambda h: h.get("held_out_pass_at_1", 0.0))
+    return [
+        f"  {label:<36} gens={len(hist)} (promoted={promoted}, rejected={rejected}) "
+        f"base={hist[0]['held_out_pass_at_1']:.4f} peak={best['held_out_pass_at_1']:.4f}"
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -191,13 +217,8 @@ def main() -> None:
         ("Model-RSI Phase 4/4.2 (Flywheel)", "model-rsi/reports/flywheel_evolution_history.json"),
     ):
         hist = read_json(ROOT / rel)
-        promoted = sum(1 for h in hist if h.get("status") == "promoted")
-        rejected = sum(1 for h in hist if h.get("status") == "rejected")
-        best = max(hist, key=lambda h: h.get("held_out_pass_at_1", 0.0))
-        print(
-            f"  {label:<36} gens={len(hist)} (promoted={promoted}, rejected={rejected}) "
-            f"base={hist[0]['held_out_pass_at_1']:.4f} peak={best['held_out_pass_at_1']:.4f}"
-        )
+        for line in format_history_lines(label, hist):
+            print(line)
 
     if args.check:
         verify_archived_integrity()
